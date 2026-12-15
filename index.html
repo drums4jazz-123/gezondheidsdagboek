@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="nl-BE">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Gezondheidsdagboek</title>
+<meta name="description" content="Persoonlijk dagboek voor medicatie, welzijnsscore en symptomen, met Excel-export.">
+<meta name="theme-color" content="#3a2e8c">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{color-scheme:light dark;
+ --bg:light-dark(#ffffff,#14112b);--ink:light-dark(#1b1830,#ecebf7);--mut:light-dark(#615d7a,#a9a5c6);
+ --pri:#3a2e8c;--pri2:light-dark(#ece9ff,#262056);--acc:#e4572e;--line:light-dark(#dedbee,#332d63);--card:light-dark(#f7f6fd,#1c1838)}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip;padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+header{background:var(--pri);color:#fff;padding:calc(12px + env(safe-area-inset-top)) 16px 14px}
+header h1{margin:0;font-size:20px;line-height:1.2;font-weight:750}
+header p{margin:2px 0 0;font-size:13px;opacity:.8}
+main{max-width:720px;margin:0 auto;padding:12px 14px}
+h2{font-size:22px;line-height:1.15;margin:18px 0 10px}
+h3{font-size:16px;margin:20px 0 8px;color:var(--pri)}
+@media(prefers-color-scheme:dark){h3{color:#b9b0ff}}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:12px;min-height:44px;padding:0 16px;background:var(--pri2);color:var(--ink);font-weight:600}
+button.pri{background:var(--pri);color:#fff}
+button.dang{background:#fde3dc;color:#9b2a0e}
+button.ghost{background:none;padding:0 10px}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+input[type=text],input[type=number],input[type=date],select,textarea{font-size:16px;min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:8px 10px;width:100%}
+textarea{min-height:80px;resize:vertical}
+input[type=range]{width:100%;accent-color:var(--pri);height:36px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.grow{flex:1}
+.muted{color:var(--mut);font-size:14px}
+.card{background:var(--card);border-radius:16px;padding:14px;margin:10px 0}
+.hide{display:none!important}
+
+/* kalender */
+.monthbar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:6px 0 8px}
+.monthbar strong{font-size:20px}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.cal .wd{text-align:center;font-size:12px;color:var(--mut);padding:2px 0}
+.day{position:relative;aspect-ratio:1/1.08;border-radius:10px;background:var(--card);border:2px solid transparent;padding:3px 0 0;min-height:44px;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;font-weight:500;font-size:14px}
+.day.out{visibility:hidden}
+.day.today{border-color:var(--acc)}
+.day.sel{border-color:var(--pri);box-shadow:0 0 0 2px var(--pri)}
+.day .sc{margin-top:auto;margin-bottom:4px;font-size:13px;font-weight:750;border-radius:8px;padding:0 5px;line-height:20px;color:#fff}
+.day .dots{position:absolute;top:4px;right:4px;display:flex;gap:2px}
+.day .dots i{width:6px;height:6px;border-radius:50%;display:block}
+.legend{display:flex;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--mut);margin:8px 0}
+.legend span{display:inline-flex;align-items:center;gap:4px}
+.legend i{width:10px;height:10px;border-radius:3px;display:inline-block}
+
+/* dag-editor */
+.dayhead{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.dayhead h2{margin-bottom:2px}
+.saved{font-size:13px;color:var(--mut);transition:opacity .3s}
+.scorebox{display:flex;align-items:center;gap:10px}
+.scorebox output{font-size:40px;font-weight:800;min-width:2.4ch;text-align:center;line-height:1}
+.scorebox small{color:var(--mut)}
+.med{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.med:last-child{border-bottom:0}
+.chk{display:flex;align-items:center;gap:10px;flex:1;min-height:44px;cursor:pointer}
+.chk input{width:24px;height:24px;accent-color:var(--pri);flex:none}
+.mg{display:flex;align-items:center;gap:6px;flex:none;width:130px}
+.mg input{text-align:right}
+.sym{padding:6px 0;border-bottom:1px solid var(--line)}
+.sym:last-child{border-bottom:0}
+.sym .top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:6px}
+.seg button{padding:0 4px;font-size:15px;font-weight:600;background:var(--bg);border:1px solid var(--line)}
+.seg button[aria-pressed=true]{color:#fff;border-color:transparent}
+.seg button[data-l="1"][aria-pressed=true]{background:#2e86ab}
+.seg button[data-l="2"][aria-pressed=true]{background:#e08a00}
+.seg button[data-l="3"][aria-pressed=true]{background:#c0392b}
+.unset{opacity:.45}
+.confirm{background:#fde3dc;color:#5a1806;border-radius:12px;padding:12px;margin-top:10px}
+
+/* lijsten */
+.item{display:grid;grid-template-columns:minmax(0,1fr) 96px 44px;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.item.sy{grid-template-columns:minmax(0,1fr) 44px}
+.item.off{opacity:.55}
+.iconbtn{width:44px;padding:0;font-size:18px}
+
+/* navigatie */
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(3,1fr);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav button{background:none;border-radius:0;min-height:60px;font-weight:600;color:var(--mut);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:13px}
+nav button svg{width:24px;height:24px}
+nav button[aria-current=true]{color:var(--pri)}
+@media(prefers-color-scheme:dark){nav button[aria-current=true]{color:#b9b0ff}}
+.toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#1b1830;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;z-index:9;max-width:90vw}
+.banner{background:#fff1c9;color:#4d3800;border-radius:12px;padding:10px 12px;font-size:14px;margin:8px 0}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Gezondheidsdagboek</h1>
+  <p>Medicatie, welzijn en symptomen. Gegevens blijven op dit toestel.</p>
+</header>
+
+<main>
+  <!-- KALENDER -->
+  <section id="v-cal">
+    <div id="bkBanner" class="banner hide"></div>
+    <div class="monthbar">
+      <button class="iconbtn" id="prevM" aria-label="Vorige maand">‹</button>
+      <strong id="monthLbl"></strong>
+      <button class="iconbtn" id="nextM" aria-label="Volgende maand">›</button>
+    </div>
+    <div class="cal" id="cal"></div>
+    <div class="legend">
+      <span><i style="background:#c0392b"></i>0–7</span>
+      <span><i style="background:#e67e22"></i>8–11</span>
+      <span><i style="background:#b8a200"></i>12–14</span>
+      <span><i style="background:#27ae60"></i>15–20</span>
+      <span>Bolletjes = medicatie</span>
+    </div>
+    <button id="todayBtn" class="ghost">Naar vandaag</button>
+
+    <div id="editor" class="card">
+      <div class="dayhead">
+        <h2 id="dayTitle"></h2>
+        <span class="saved" id="savedLbl"></span>
+      </div>
+
+      <h3>Hoe voel ik me? (score op 20)</h3>
+      <div class="scorebox">
+        <button class="iconbtn" id="scMin" aria-label="Score min 1">−</button>
+        <output id="scOut">–</output><small>/ 20</small>
+        <button class="iconbtn" id="scPlus" aria-label="Score plus 1">+</button>
+        <button class="ghost" id="scClr">Wis</button>
+      </div>
+      <input type="range" id="scRange" min="0" max="20" step="1" value="10" aria-label="Score op 20">
+
+      <h3>Medicatie</h3>
+      <div id="medList"></div>
+      <div class="row" style="margin-top:6px">
+        <button id="copyPrev">Overnemen van vorige dag</button>
+      </div>
+
+      <h3>Symptomen</h3>
+      <p class="muted" style="margin:-4px 0 4px">Tik op weinig, middelmatig of veel. Nog eens tikken maakt het leeg.</p>
+      <div id="symList"></div>
+
+      <h3>Notitie</h3>
+      <textarea id="note" placeholder="Bijvoorbeeld: slecht geslapen, nieuwe dosis gestart…"></textarea>
+
+      <div class="row" style="margin-top:14px">
+        <button class="dang" id="delDay">Dag wissen</button>
+      </div>
+      <div id="delConfirm" class="confirm hide">
+        Alle gegevens van deze dag wissen?
+        <div class="row" style="margin-top:8px"><button class="dang" id="delYes">Ja, wissen</button><button id="delNo">Annuleren</button></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- LIJSTEN -->
+  <section id="v-lists" class="hide">
+    <h2>Mijn medicatie</h2>
+    <p class="muted">Naam en standaarddosis per dag. Die dosis wordt voorgesteld als je een medicament aanvinkt. Een medicament dat je niet meer neemt, zet je op inactief: de historiek blijft bewaard.</p>
+    <div class="card">
+      <div id="medAdmin"></div>
+      <form id="medForm" class="item" style="border:0">
+        <input type="text" id="medName" placeholder="Nieuw medicament" aria-label="Naam medicament" required>
+        <input type="number" id="medDose" placeholder="mg" inputmode="decimal" step="any" min="0" aria-label="Standaarddosis in mg">
+        <button class="pri iconbtn" aria-label="Medicament toevoegen">+</button>
+      </form>
+    </div>
+
+    <h2>Mijn symptomen</h2>
+    <p class="muted">Per dag duid je bij elk symptoom aan: weinig, middelmatig of veel.</p>
+    <div class="card">
+      <div id="symAdmin"></div>
+      <form id="symForm" class="item sy" style="border:0">
+        <input type="text" id="symName" placeholder="Nieuw symptoom" aria-label="Naam symptoom" required>
+        <button class="pri iconbtn" aria-label="Symptoom toevoegen">+</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- EXPORT -->
+  <section id="v-exp" class="hide">
+    <h2>Exporteren naar Excel</h2>
+    <p class="muted">Je krijgt een .xlsx met een blad Grafieken (score als lijn, medicatie als gestapelde staven, symptomen apart) en een blad Gegevens met alle cijfers.</p>
+    <div class="card">
+      <label for="period">Periode</label>
+      <select id="period">
+        <option value="all">Alle gegevens</option>
+        <option value="month">Getoonde maand in de kalender</option>
+        <option value="30">Laatste 30 dagen</option>
+        <option value="90">Laatste 90 dagen</option>
+        <option value="custom">Zelf kiezen</option>
+      </select>
+      <div id="customRange" class="row hide" style="margin-top:8px">
+        <label class="grow">Van<input type="date" id="dFrom"></label>
+        <label class="grow">Tot en met<input type="date" id="dTo"></label>
+      </div>
+      <div class="row" style="margin-top:12px">
+        <button class="pri" id="xlsxBtn">Excel downloaden</button>
+        <button id="xlsxShare" class="hide">Excel delen…</button>
+      </div>
+      <p class="muted" id="expInfo"></p>
+    </div>
+
+    <h2>Back-up</h2>
+    <p class="muted">Je gegevens staan enkel in deze app op dit toestel. Wis je de gegevens van Chrome of verwijder je de app, dan zijn ze weg. Maak daarom geregeld een back-up en bewaar die bijvoorbeeld in Google Drive.</p>
+    <div class="card">
+      <p id="bkInfo" style="margin-top:0"></p>
+      <div class="row">
+        <button class="pri" id="bkBtn">Back-up downloaden</button>
+        <button id="bkShare" class="hide">Back-up delen…</button>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <label class="grow">Back-up terugzetten
+          <input type="file" id="bkFile" accept=".json,application/json">
+        </label>
+      </div>
+      <div id="rsConfirm" class="confirm hide">
+        <span id="rsInfo"></span>
+        <div class="row" style="margin-top:8px"><button class="dang" id="rsYes">Vervangen</button><button id="rsNo">Annuleren</button></div>
+      </div>
+    </div>
+    <p class="muted" id="storeInfo"></p>
+    <p class="muted">Versie 1.1</p>
+  </section>
+</main>
+
+<nav>
+  <button data-v="cal" aria-current="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Kalender</button>
+  <button data-v="lists"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.5"/><circle cx="4.5" cy="12" r="1.5"/><circle cx="4.5" cy="18" r="1.5"/></svg>Lijsten</button>
+  <button data-v="exp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>Export</button>
+</nav>
+<div id="toast" class="toast hide" role="status"></div>
+
+<script src="xlsx.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
