@@ -34,11 +34,11 @@ function defaults() {
 function valid(s) {
   return s && typeof s === 'object' && Array.isArray(s.meds) && Array.isArray(s.symptoms) && s.days && typeof s.days === 'object';
 }
-const LEVELS = ['', 'zeer weinig', 'weinig', 'matig', 'veel', 'zeer veel'];
+const LEVELS = ['', 'geen', 'weinig', 'matig', 'veel', 'zeer veel'];
 /* Symptoomschaal per versie van de opslag:
    v1: 0-10
    v2: 1 = weinig, 2 = middelmatig, 3 = veel
-   v3: 1 = zeer weinig, 2 = weinig, 3 = matig, 4 = veel, 5 = zeer veel (5 smileys, zoals een VAS-schaal)
+   v3: 1 = geen (tot v1.4: zeer weinig), 2 = weinig, 3 = matig, 4 = veel, 5 = zeer veel (5 smileys, zoals een VAS-schaal)
    Bij v2 -> v3 behouden de woorden hun betekenis: weinig -> 2, middelmatig -> 3, veel -> 4. */
 function migrate(s) {
   if (!s.v || s.v < 2) {

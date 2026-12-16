@@ -77,7 +77,7 @@
   const NS_A = 'http://schemas.openxmlformats.org/drawingml/2006/main';
 
   const MED_COLORS = ['E4572E', '17BEBB', 'F3A712', '76B041', 'A23B72', '2E86AB', 'C73E1D', '6C757D'];
-  const LEVELS = ['', 'zeer weinig', 'weinig', 'matig', 'veel', 'zeer veel'];
+  const LEVELS = ['', 'geen', 'weinig', 'matig', 'veel', 'zeer veel'];
   const SYM_COLORS = ['8E44AD', '2E86AB', 'F3A712', '76B041', 'A23B72', '17BEBB', 'C73E1D', '6C757D'];
 
   /* ---------- grafiek-onderdelen ---------- */
@@ -178,7 +178,7 @@
     const G = "'Grafiekdata'!";
     const gref = c => G + '$' + colName(c) + '$2:$' + colName(c) + '$' + last;
     const symVal = (s, d) => (d.sym && LEVELS[d.sym[s.id]]) ? d.sym[s.id] : null;
-    const gHead = ['Datum', ...syms.map(s => s.name + ' (1 = zeer weinig … 5 = zeer veel)')];
+    const gHead = ['Datum', ...syms.map(s => s.name + ' (1 = geen … 5 = zeer veel)')];
     let gd = '<row r="1" ht="32" customHeight="1">' + gHead.map((h, c) => cellStr(1, c, h, 2)).join('') + '</row>';
     rows.forEach((d, i) => {
       const r = i + 2;
@@ -213,7 +213,7 @@
           name: s.name, nameRef: nref(C_SYM0 + j), ref: gref(1 + j),
           values: rows.map(d => symVal(s, d)), color: SYM_COLORS[j % SYM_COLORS.length]
         })), 30) +
-        catAx(301, 302, false, skip) + valAx(302, 301, { pos: 'l', min: 0, max: 5, major: 1, grid: true, title: '1 = zeer weinig … 5 = zeer veel' }), true));
+        catAx(301, 302, false, skip) + valAx(302, 301, { pos: 'l', min: 0, max: 5, major: 1, grid: true, title: '1 = geen … 5 = zeer veel' }), true));
     }
 
     // tekenblad met grafieken
