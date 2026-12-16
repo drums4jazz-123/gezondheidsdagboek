@@ -355,9 +355,25 @@ function makeXlsx() {
     rows.push({ date: k, score: d.score ?? null, meds: d.meds || {}, sym: d.sym || {}, note: d.note || '' });
   }
   // enkel kolommen voor medicatie/symptomen die actief zijn of in de periode voorkomen
-  const meds = S.meds.filter(m => rows.some(d => d.meds[m.id] !== undefined) || m.active);
+  const used = S.meds.filter(m => rows.some(d => d.meds[m.id] !== undefined) || m.active);
   const syms = S.symptoms.filter(s => rows.some(d => d.sym[s.id] !== undefined) || s.active);
-  const bytes = GZXlsx.build({ meds, symptoms: syms, rows });
+  /* Eén reeks (één staaf per dag) per medicament: lijstitems met dezelfde naam, ook als er een dosis
+     achter de naam staat (bv. "Betahistine 24 mg" en "Betahistine 36 mg"), worden samengevoegd
+     en hun mg van die dag opgeteld. */
+  const baseName = n => String(n).replace(/\s*\d+([.,]\d+)?\s*(mg|milligram)?\s*$/i, '').trim() || String(n).trim();
+  const groups = new Map();
+  for (const m of used) {
+    const k = baseName(m.name).toLowerCase();
+    if (!groups.has(k)) groups.set(k, { id: 'g' + groups.size, name: baseName(m.name), dose: m.dose, src: [] });
+    groups.get(k).src.push(m.id);
+  }
+  const meds = [...groups.values()];
+  const xrows = rows.map(d => {
+    const gm = {};
+    for (const g of meds) for (const id of g.src) if (d.meds[id] !== undefined && d.meds[id] !== null) gm[g.id] = (gm[g.id] || 0) + d.meds[id];
+    return Object.assign({}, d, { meds: gm });
+  });
+  const bytes = GZXlsx.build({ meds, symptoms: syms, rows: xrows });
   const name = 'gezondheidsdagboek_' + r[0] + '_tot_' + r[1] + '.xlsx';
   return { blob: new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), name };
 }
