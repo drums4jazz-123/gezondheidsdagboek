@@ -77,8 +77,8 @@
   const NS_A = 'http://schemas.openxmlformats.org/drawingml/2006/main';
 
   const MED_COLORS = ['E4572E', '17BEBB', 'F3A712', '76B041', 'A23B72', '2E86AB', 'C73E1D', '6C757D'];
-  const LEVELS = ['', 'weinig', 'middelmatig', 'veel'];
-  const SYM_COLORS = ['E4572E', '2E86AB', 'F3A712', '76B041', 'A23B72', '17BEBB', 'C73E1D', '6C757D'];
+  const LEVELS = ['', 'zeer weinig', 'weinig', 'matig', 'veel', 'zeer veel'];
+  const SYM_COLORS = ['8E44AD', '2E86AB', 'F3A712', '76B041', 'A23B72', '17BEBB', 'C73E1D', '6C757D'];
 
   /* ---------- grafiek-onderdelen ---------- */
   function rich(text, sz, bold, rot) {
@@ -104,7 +104,7 @@
   }
   function barSer(idx, s, cat) {
     return '<c:ser><c:idx val="' + idx + '"/><c:order val="' + idx + '"/>' + txRef(s.nameRef, s.name) +
-      '<c:spPr><a:solidFill><a:srgbClr val="' + s.color + '"><a:alpha val="55000"/></a:srgbClr></a:solidFill><a:ln><a:noFill/></a:ln></c:spPr>' +
+      '<c:spPr><a:solidFill><a:srgbClr val="' + s.color + '"/></a:solidFill><a:ln><a:noFill/></a:ln></c:spPr>' +
       '<c:invertIfNegative val="0"/><c:cat>' + cat + '</c:cat><c:val>' + numRef(s.ref, s.values, 'General') + '</c:val></c:ser>';
   }
   const grid = '<c:majorGridlines><c:spPr><a:ln w="6350"><a:solidFill><a:srgbClr val="D9D9D9"/></a:solidFill></a:ln></c:spPr></c:majorGridlines>';
@@ -125,16 +125,16 @@
       '<c:crossAx val="' + cross + '"/><c:crosses val="' + (o.crossMax ? 'max' : 'autoZero') + '"/><c:crossBetween val="between"/>' +
       (o.major ? '<c:majorUnit val="' + o.major + '"/>' : '') + '</c:valAx>';
   }
-  function chartSpace(title, plot) {
+  function chartSpace(title, plot, legend) {
     return XML + '<c:chartSpace xmlns:c="' + NS_C + '" xmlns:a="' + NS_A + '" xmlns:r="' + NS_R + '"><c:roundedCorners val="0"/>' +
       '<c:chart><c:title>' + rich(title, 1400, true) + '</c:title><c:autoTitleDeleted val="0"/><c:plotArea><c:layout/>' + plot + '</c:plotArea>' +
-      '<c:legend><c:legendPos val="b"/><c:overlay val="0"/></c:legend><c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart>' +
+      (legend === false ? '' : '<c:legend><c:legendPos val="b"/><c:overlay val="0"/></c:legend>') + '<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart>' +
       '<c:spPr><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill><a:ln><a:noFill/></a:ln></c:spPr></c:chartSpace>';
   }
 
   /* ---------- werkmap ----------
      data = { meds:[{id,name,dose}], symptoms:[{id,name}],
-              rows:[{date:'YYYY-MM-DD', score, meds:{id:mg}, sym:{id:1|2|3}, note}] }  (één rij per kalenderdag) */
+              rows:[{date:'YYYY-MM-DD', score, meds:{id:mg}, sym:{id:1..5}, note}] }  (één rij per kalenderdag) */
   function build(data) {
     const meds = data.meds, syms = data.symptoms, rows = data.rows;
     const n = rows.length, last = n + 1;
@@ -174,56 +174,46 @@
     const cat = numRef(ref(C_DATE), dates, 'dd/mm/yyyy');
     const skip = Math.max(1, Math.ceil(n / 45));
 
-    const scoreSer = { name: head[C_SCORE], nameRef: nref(C_SCORE), ref: ref(C_SCORE), values: rows.map(d => d.score ?? null), color: '3A2E8C', width: 34925, marker: 6 };
-    let plot1 = '<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>' + lineSer(0, scoreSer, cat) +
-      '<c:marker val="1"/><c:axId val="1001"/><c:axId val="1002"/></c:lineChart>';
-    // medicatie als % van de standaarddosis, zodat medicamenten met heel verschillende mg-waarden vergelijkbaar blijven
+    // Grafiekdata: symptomen als getal 1-5 (op Gegevens staan ze als tekst)
     const G = "'Grafiekdata'!";
     const gref = c => G + '$' + colName(c) + '$2:$' + colName(c) + '$' + last;
-    const gnref = c => G + '$' + colName(c) + '$1';
-    const base = meds.map(m => {
-      if (m.dose > 0) return m.dose;
-      let mx = 0; rows.forEach(d => { const v = d.meds && d.meds[m.id]; if (v > mx) mx = v; });
-      return mx || 1;
-    });
-    const pct = (m, j, d) => (d.meds && d.meds[m.id] !== undefined && d.meds[m.id] !== null) ? Math.round(d.meds[m.id] / base[j] * 1000) / 10 : null;
-    const G_SYM0 = 1 + meds.length;
     const symVal = (s, d) => (d.sym && LEVELS[d.sym[s.id]]) ? d.sym[s.id] : null;
-    const gHead = ['Datum', ...meds.map((m, j) => m.name + ' (% van ' + String(base[j]).replace('.', ',') + ' mg)'),
-      ...syms.map(s => s.name + ' (1 = weinig, 2 = middelmatig, 3 = veel)')];
+    const gHead = ['Datum', ...syms.map(s => s.name + ' (1 = zeer weinig … 5 = zeer veel)')];
     let gd = '<row r="1" ht="32" customHeight="1">' + gHead.map((h, c) => cellStr(1, c, h, 2)).join('') + '</row>';
     rows.forEach((d, i) => {
       const r = i + 2;
       gd += '<row r="' + r + '">' + cellNum(r, 0, serial(d.date), 1) +
-        meds.map((m, j) => { const v = pct(m, j, d); return v === null ? '' : cellNum(r, j + 1, v); }).join('') +
-        syms.map((s, j) => { const v = symVal(s, d); return v === null ? '' : cellNum(r, G_SYM0 + j, v); }).join('') + '</row>';
+        syms.map((s, j) => { const v = symVal(s, d); return v === null ? '' : cellNum(r, 1 + j, v); }).join('') + '</row>';
     });
     const sheetG = XML + '<worksheet xmlns="' + NS_MAIN + '" xmlns:r="' + NS_R + '">' +
       '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' +
       '<sheetFormatPr defaultRowHeight="15"/><cols>' + gHead.map((h, c) => '<col min="' + (c + 1) + '" max="' + (c + 1) + '" width="' + (c ? 30 : 12) + '" customWidth="1"/>').join('') + '</cols>' +
       '<sheetData>' + gd + '</sheetData><pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/></worksheet>';
-    if (meds.length) {
-      plot1 += '<c:barChart><c:barDir val="col"/><c:grouping val="stacked"/><c:varyColors val="0"/>' +
-        meds.map((m, j) => barSer(j + 1, {
-          name: gHead[j + 1], nameRef: gnref(j + 1), ref: gref(j + 1),
-          values: rows.map(d => pct(m, j, d)), color: MED_COLORS[j % MED_COLORS.length]
-        }, cat)).join('') +
-        '<c:gapWidth val="40"/><c:overlap val="100"/><c:axId val="1003"/><c:axId val="1004"/></c:barChart>';
-    }
-    plot1 += catAx(1001, 1002, false, skip) + valAx(1002, 1001, { pos: 'l', min: 0, max: 20, major: 2, grid: true, title: 'Score (/20)' });
-    if (meds.length) plot1 += catAx(1003, 1004, true) + valAx(1004, 1003, { pos: 'r', min: 0, crossMax: true, title: 'Medicatie (% van standaarddosis, gestapeld)' });
-    const chart1 = chartSpace('Welzijnsscore en medicatie per dag', plot1);
+    const hasG = syms.length > 0;
 
-    let chart2 = null;
+    // drie staafgrafieken onder elkaar: score, medicatie (mg, absoluut), symptomen (VAS 1-5)
+    const bars = (series, ax) => '<c:barChart><c:barDir val="col"/><c:grouping val="clustered"/><c:varyColors val="0"/>' +
+      series.map((x, j) => barSer(j, x, cat)).join('') +
+      '<c:gapWidth val="' + (series.length > 1 ? 60 : 40) + '"/><c:overlap val="' + (series.length > 1 ? -10 : 0) + '"/><c:axId val="' + ax + '1"/><c:axId val="' + ax + '2"/></c:barChart>';
+    const charts = [];
+    charts.push(chartSpace('Hoe voel ik me? (score op 20)',
+      bars([{ name: head[C_SCORE], nameRef: nref(C_SCORE), ref: ref(C_SCORE), values: rows.map(d => d.score ?? null), color: '3A2E8C' }], 10) +
+      catAx(101, 102, false, skip) + valAx(102, 101, { pos: 'l', min: 0, max: 20, major: 2, grid: true, title: 'Score (/20)' }), false));
+    if (meds.length) {
+      charts.push(chartSpace('Ingenomen medicatie (mg)',
+        bars(meds.map((m, j) => ({
+          name: head[C_MED0 + j], nameRef: nref(C_MED0 + j), ref: ref(C_MED0 + j),
+          values: rows.map(d => { const v = d.meds && d.meds[m.id]; return v === undefined ? null : v; }), color: MED_COLORS[j % MED_COLORS.length]
+        })), 20) +
+        catAx(201, 202, false, skip) + valAx(202, 201, { pos: 'l', min: 0, grid: true, title: 'Dosis (mg)' }), true));
+    }
     if (syms.length) {
-      const plot2 = '<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>' +
-        syms.map((s, j) => lineSer(j, {
-          name: s.name, nameRef: nref(C_SYM0 + j), ref: gref(G_SYM0 + j),
-          values: rows.map(d => symVal(s, d)), color: SYM_COLORS[j % SYM_COLORS.length], marker: 8
-        }, cat)).join('') +
-        '<c:marker val="1"/><c:axId val="2001"/><c:axId val="2002"/></c:lineChart>' +
-        catAx(2001, 2002, false, skip) + valAx(2002, 2001, { pos: 'l', min: 1, max: 3, major: 1, grid: true, title: 'Hoeveel last', fmt: '[=1]"weinig";[=2]"middelmatig";"veel"' });
-      chart2 = chartSpace('Symptomen per dag', plot2);
+      charts.push(chartSpace('Symptomen per dag (VAS-schaal)',
+        bars(syms.map((s, j) => ({
+          name: s.name, nameRef: nref(C_SYM0 + j), ref: gref(1 + j),
+          values: rows.map(d => symVal(s, d)), color: SYM_COLORS[j % SYM_COLORS.length]
+        })), 30) +
+        catAx(301, 302, false, skip) + valAx(302, 301, { pos: 'l', min: 0, max: 5, major: 1, grid: true, title: '1 = zeer weinig … 5 = zeer veel' }), true));
     }
 
     // tekenblad met grafieken
@@ -234,16 +224,15 @@
       '<xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="' + NS_C + '">' +
       '<c:chart xmlns:c="' + NS_C + '" xmlns:r="' + NS_R + '" r:id="rId' + id + '"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor>';
     const drawing = XML + '<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="' + NS_A + '">' +
-      anchor(1, 3, 27) + (chart2 ? anchor(2, 29, 50) : '') + '</xdr:wsDr>';
+      charts.map((c, i) => anchor(i + 1, 3 + i * 23, 3 + i * 23 + 21)).join('') + '</xdr:wsDr>';
     const drawingRels = XML + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
-      '<Relationship Id="rId1" Type="' + NS_R + '/chart" Target="../charts/chart1.xml"/>' +
-      (chart2 ? '<Relationship Id="rId2" Type="' + NS_R + '/chart" Target="../charts/chart2.xml"/>' : '') + '</Relationships>';
+      charts.map((c, i) => '<Relationship Id="rId' + (i + 1) + '" Type="' + NS_R + '/chart" Target="../charts/chart' + (i + 1) + '.xml"/>').join('') + '</Relationships>';
     const period = n ? fmtDate(rows[0].date) + ' tot ' + fmtDate(rows[n - 1].date) : '';
-    const sheetCharts = XML + '<worksheet xmlns="' + NS_MAIN + '" xmlns:r="' + NS_R + '"><sheetViews><sheetView tabSelected="1" workbookViewId="0"/></sheetViews>' +
+    const sheetCharts = XML + '<worksheet xmlns="' + NS_MAIN + '" xmlns:r="' + NS_R + '"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView tabSelected="1" workbookViewId="0"/></sheetViews>' +
       '<sheetFormatPr defaultRowHeight="15"/><sheetData>' +
       '<row r="1">' + cellStr(1, 0, 'Gezondheidsdagboek', 4) + '</row>' +
       '<row r="2">' + cellStr(2, 0, 'Periode: ' + period + ' · gegevens op blad "Gegevens"') + '</row>' +
-      '</sheetData><pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/><drawing r:id="rId1"/></worksheet>';
+      '</sheetData><pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="1"/><drawing r:id="rId1"/></worksheet>';
     const sheetChartsRels = XML + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
       '<Relationship Id="rId1" Type="' + NS_R + '/drawing" Target="../drawings/drawing1.xml"/></Relationships>';
 
@@ -260,12 +249,12 @@
       '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
 
     const workbook = XML + '<workbook xmlns="' + NS_MAIN + '" xmlns:r="' + NS_R + '"><bookViews><workbookView activeTab="0"/></bookViews>' +
-      '<sheets><sheet name="Grafieken" sheetId="1" r:id="rId1"/><sheet name="Gegevens" sheetId="2" r:id="rId2"/>' + (meds.length || syms.length ? '<sheet name="Grafiekdata" sheetId="3" r:id="rId4"/>' : '') + '</sheets></workbook>';
+      '<sheets><sheet name="Grafieken" sheetId="1" r:id="rId1"/><sheet name="Gegevens" sheetId="2" r:id="rId2"/>' + (hasG ? '<sheet name="Grafiekdata" sheetId="3" r:id="rId4"/>' : '') + '</sheets></workbook>';
     const wbRels = XML + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
       '<Relationship Id="rId1" Type="' + NS_R + '/worksheet" Target="worksheets/sheet1.xml"/>' +
       '<Relationship Id="rId2" Type="' + NS_R + '/worksheet" Target="worksheets/sheet2.xml"/>' +
       '<Relationship Id="rId3" Type="' + NS_R + '/styles" Target="styles.xml"/>' +
-      (meds.length || syms.length ? '<Relationship Id="rId4" Type="' + NS_R + '/worksheet" Target="worksheets/sheet3.xml"/>' : '') + '</Relationships>';
+      (hasG ? '<Relationship Id="rId4" Type="' + NS_R + '/worksheet" Target="worksheets/sheet3.xml"/>' : '') + '</Relationships>';
     const rootRels = XML + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
       '<Relationship Id="rId1" Type="' + NS_R + '/officeDocument" Target="xl/workbook.xml"/></Relationships>';
     const ct = XML + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
@@ -275,9 +264,8 @@
       '<Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
       '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
       '<Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>' +
-      '<Override PartName="/xl/charts/chart1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>' +
-      (meds.length || syms.length ? '<Override PartName="/xl/worksheets/sheet3.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' : '') +
-      (chart2 ? '<Override PartName="/xl/charts/chart2.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>' : '') +
+      charts.map((c, i) => '<Override PartName="/xl/charts/chart' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>').join('') +
+      (hasG ? '<Override PartName="/xl/worksheets/sheet3.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' : '') +
       '</Types>';
 
     const files = [
@@ -291,10 +279,9 @@
       { name: 'xl/worksheets/sheet2.xml', data: sheetData },
       { name: 'xl/drawings/drawing1.xml', data: drawing },
       { name: 'xl/drawings/_rels/drawing1.xml.rels', data: drawingRels },
-      { name: 'xl/charts/chart1.xml', data: chart1 }
+      ...charts.map((c, i) => ({ name: 'xl/charts/chart' + (i + 1) + '.xml', data: c }))
     ];
-    if (chart2) files.push({ name: 'xl/charts/chart2.xml', data: chart2 });
-    if (meds.length || syms.length) files.push({ name: 'xl/worksheets/sheet3.xml', data: sheetG });
+    if (hasG) files.push({ name: 'xl/worksheets/sheet3.xml', data: sheetG });
     return zip(files);
   }
   function fmtDate(key) { const [y, m, d] = key.split('-'); return d + '/' + m + '/' + y; }

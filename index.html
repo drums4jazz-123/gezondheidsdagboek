@@ -70,14 +70,20 @@ input[type=range]{width:100%;accent-color:var(--pri);height:36px}
 .sym{padding:6px 0;border-bottom:1px solid var(--line)}
 .sym:last-child{border-bottom:0}
 .sym .top{display:flex;justify-content:space-between;align-items:center;gap:8px}
-.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:6px}
-.seg button{padding:0 4px;font-size:15px;font-weight:600;background:var(--bg);border:1px solid var(--line)}
-.seg button[aria-pressed=true]{color:#fff;border-color:transparent}
-.seg button[data-l="1"][aria-pressed=true]{background:#2e86ab}
-.seg button[data-l="2"][aria-pressed=true]{background:#e08a00}
-.seg button[data-l="3"][aria-pressed=true]{background:#c0392b}
+.seg{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin-top:6px}
+.seg button{padding:6px 2px 4px;min-height:68px;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:3px;font-size:11.5px;line-height:1.15;font-weight:500;background:var(--bg);border:2px solid var(--line);color:var(--mut)}
+.seg button svg{width:34px;height:34px;flex:none;opacity:.5;filter:saturate(.55);transition:transform .15s}
+.seg button[aria-pressed=true]{border-color:var(--pri);background:var(--pri2);color:var(--ink);font-weight:750}
+.seg button[aria-pressed=true] svg{opacity:1;filter:none;transform:scale(1.12)}
+@media(prefers-color-scheme:dark){.seg button[aria-pressed=true]{border-color:#b9b0ff}}
+.saved.warn{color:#b3470f;font-weight:600}
+@media(prefers-color-scheme:dark){.saved.warn{color:#ffb38a}}
+button:disabled{opacity:.45;cursor:default}
+.actions{display:flex;gap:8px;margin-top:14px}
+.actions .pri{flex:1}
 .unset{opacity:.45}
 .confirm{background:#fde3dc;color:#5a1806;border-radius:12px;padding:12px;margin-top:10px}
+.confirm button.dang{background:#fff}
 
 /* lijsten */
 .item{display:grid;grid-template-columns:minmax(0,1fr) 96px 44px;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
@@ -143,14 +149,19 @@ nav button[aria-current=true]{color:var(--pri)}
       </div>
 
       <h3>Symptomen</h3>
-      <p class="muted" style="margin:-4px 0 4px">Tik op weinig, middelmatig of veel. Nog eens tikken maakt het leeg.</p>
+      <p class="muted" style="margin:-4px 0 4px">Tik op de smiley die past, van zeer weinig tot zeer veel last. Nog eens tikken maakt het leeg.</p>
       <div id="symList"></div>
 
       <h3>Notitie</h3>
       <textarea id="note" placeholder="Bijvoorbeeld: slecht geslapen, nieuwe dosis gestart…"></textarea>
 
-      <div class="row" style="margin-top:14px">
+      <div class="actions">
         <button class="dang" id="delDay">Dag wissen</button>
+        <button class="pri" id="confirmDay" disabled>Bevestigen</button>
+      </div>
+      <div id="leaveConfirm" class="confirm hide" role="alert">
+        Je wijzigingen voor deze dag zijn nog niet bevestigd.
+        <div class="row" style="margin-top:8px"><button class="pri" id="lvSave">Bevestigen</button><button class="dang" id="lvDrop">Niet bewaren</button><button id="lvStay">Terug</button></div>
       </div>
       <div id="delConfirm" class="confirm hide">
         Alle gegevens van deze dag wissen?
@@ -173,7 +184,7 @@ nav button[aria-current=true]{color:var(--pri)}
     </div>
 
     <h2>Mijn symptomen</h2>
-    <p class="muted">Per dag duid je bij elk symptoom aan: weinig, middelmatig of veel.</p>
+    <p class="muted">Per dag duid je bij elk symptoom met een smiley aan hoeveel last je had: zeer weinig, weinig, matig, veel of zeer veel.</p>
     <div class="card">
       <div id="symAdmin"></div>
       <form id="symForm" class="item sy" style="border:0">
@@ -186,7 +197,7 @@ nav button[aria-current=true]{color:var(--pri)}
   <!-- EXPORT -->
   <section id="v-exp" class="hide">
     <h2>Exporteren naar Excel</h2>
-    <p class="muted">Je krijgt een .xlsx met een blad Grafieken (score als lijn, medicatie als gestapelde staven, symptomen apart) en een blad Gegevens met alle cijfers.</p>
+    <p class="muted">Je krijgt een .xlsx met een blad Grafieken met drie staafdiagrammen onder elkaar (score op 20, medicatie in mg per medicament, symptomen op de VAS-schaal) en een blad Gegevens met alle cijfers.</p>
     <div class="card">
       <label for="period">Periode</label>
       <select id="period">
@@ -226,7 +237,7 @@ nav button[aria-current=true]{color:var(--pri)}
       </div>
     </div>
     <p class="muted" id="storeInfo"></p>
-    <p class="muted">Versie 1.1</p>
+    <p class="muted">Versie 1.3</p>
   </section>
 </main>
 

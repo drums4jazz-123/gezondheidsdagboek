@@ -21,7 +21,7 @@ const num = v => { if (v === '' || v === null || v === undefined) return null; c
 /* ---------- opslag ---------- */
 function defaults() {
   return {
-    v: 2,
+    v: 3,
     meds: [],
     symptoms: [
       { id: 's_duizel', name: 'Duizeligheid', active: true },
@@ -34,14 +34,24 @@ function defaults() {
 function valid(s) {
   return s && typeof s === 'object' && Array.isArray(s.meds) && Array.isArray(s.symptoms) && s.days && typeof s.days === 'object';
 }
-const LEVELS = ['', 'weinig', 'middelmatig', 'veel'];
-/* v1 bewaarde symptomen als 0-10; v2 als 1 = weinig, 2 = middelmatig, 3 = veel */
+const LEVELS = ['', 'zeer weinig', 'weinig', 'matig', 'veel', 'zeer veel'];
+/* Symptoomschaal per versie van de opslag:
+   v1: 0-10
+   v2: 1 = weinig, 2 = middelmatig, 3 = veel
+   v3: 1 = zeer weinig, 2 = weinig, 3 = matig, 4 = veel, 5 = zeer veel (5 smileys, zoals een VAS-schaal)
+   Bij v2 -> v3 behouden de woorden hun betekenis: weinig -> 2, middelmatig -> 3, veel -> 4. */
 function migrate(s) {
   if (!s.v || s.v < 2) {
     for (const d of Object.values(s.days)) for (const id in (d.sym || {})) {
       const v = d.sym[id]; d.sym[id] = v <= 3 ? 1 : v <= 6 ? 2 : 3;
     }
     s.v = 2;
+  }
+  if (s.v < 3) {
+    for (const d of Object.values(s.days)) for (const id in (d.sym || {})) {
+      const v = d.sym[id]; d.sym[id] = v === 1 ? 2 : v === 2 ? 3 : 4;
+    }
+    s.v = 3;
   }
   return s;
 }
@@ -63,12 +73,12 @@ function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.rem
 function show(v) {
   for (const s of ['cal', 'lists', 'exp']) $('v-' + s).classList.toggle('hide', s !== v);
   document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-current', b.dataset.v === v));
-  if (v === 'cal') { renderCal(); renderEditor(); }
+  if (v === 'cal') { renderCal(); if (!dirty) openDay(); }
   if (v === 'lists') renderAdmin();
   if (v === 'exp') renderExport();
   window.scrollTo(0, 0);
 }
-document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => show(b.dataset.v)));
+document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => guard(() => show(b.dataset.v))));
 
 /* ---------- kalender ---------- */
 let sel = todayKey();
@@ -107,21 +117,55 @@ function renderCal() {
 }
 $('cal').addEventListener('click', e => {
   const b = e.target.closest('.day[data-k]'); if (!b) return;
-  sel = b.dataset.k; renderCal(); renderEditor();
-  $('editor').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+  if (b.dataset.k === sel) return;
+  guard(() => {
+    sel = b.dataset.k; renderCal(); openDay();
+    $('editor').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+  });
 });
 $('prevM').addEventListener('click', () => { view.setMonth(view.getMonth() - 1); renderCal(); });
 $('nextM').addEventListener('click', () => { view.setMonth(view.getMonth() + 1); renderCal(); });
-$('todayBtn').addEventListener('click', () => { sel = todayKey(); view = parseKey(sel); view.setDate(1); renderCal(); renderEditor(); });
+$('todayBtn').addEventListener('click', () => guard(() => { sel = todayKey(); view = parseKey(sel); view.setDate(1); renderCal(); openDay(); }));
 
 /* ---------- dag-editor ---------- */
-const day = () => S.days[sel] || { score: null, meds: {}, sym: {}, note: '' };
-function commit(d) {
+/* Wijzigingen gaan eerst naar een kladversie (draft) van de gekozen dag.
+   Pas na 'Bevestigen' worden ze op die kalenderdag opgeslagen. */
+let draft = null, dirty = false, afterLeave = null;
+const blank = () => ({ score: null, meds: {}, sym: {}, note: '' });
+const day = () => draft;
+function openDay() {
+  const src = S.days[sel];
+  draft = src ? JSON.parse(JSON.stringify(src)) : blank();
+  draft.meds = draft.meds || {}; draft.sym = draft.sym || {};
+  setDirty(false); renderEditor();
+}
+function setDirty(v) {
+  dirty = v;
+  $('confirmDay').disabled = !v;
+  const l = $('savedLbl');
+  clearTimeout(l._t);
+  if (v) { l.textContent = 'Nog niet bevestigd'; l.classList.add('warn'); l.style.opacity = 1; }
+  else { l.classList.remove('warn'); l.style.opacity = 0; }
+}
+function commit() { setDirty(true); $('leaveConfirm').classList.add('hide'); }
+function confirmDay() {
+  const d = draft;
   const empty = (d.score === null || d.score === undefined) && !Object.keys(d.meds).length && !Object.keys(d.sym).length && !(d.note || '').trim();
-  if (empty) delete S.days[sel]; else { d.updated = new Date().toISOString(); S.days[sel] = d; }
-  save(); renderCal();
-  const l = $('savedLbl'); l.textContent = storageOk ? 'Opgeslagen' : 'Niet opgeslagen!'; l.style.opacity = 1;
-  clearTimeout(l._t); l._t = setTimeout(() => { l.style.opacity = 0; }, 1500);
+  if (empty) delete S.days[sel]; else { d.updated = new Date().toISOString(); S.days[sel] = JSON.parse(JSON.stringify(d)); }
+  save();
+  if (!storageOk) return false;
+  setDirty(false); renderCal();
+  const l = $('savedLbl'); l.textContent = 'Opgeslagen ✓'; l.style.opacity = 1;
+  l._t = setTimeout(() => { l.style.opacity = 0; }, 2000);
+  toast(empty ? 'Dag is leeg: niets opgeslagen.' : 'Opgeslagen op ' + fmtShort(sel) + '.');
+  return true;
+}
+/* vraag wat er met niet-bevestigde wijzigingen moet gebeuren vóór je een andere dag of ander scherm opent */
+function guard(fn) {
+  if (!dirty) { fn(); return; }
+  afterLeave = fn;
+  $('leaveConfirm').classList.remove('hide');
+  $('leaveConfirm').scrollIntoView({ block: 'center' });
 }
 function setScoreUI(v) {
   $('scOut').textContent = v === null || v === undefined ? '–' : v;
@@ -131,8 +175,8 @@ function setScoreUI(v) {
 function renderEditor() {
   const d = day();
   $('dayTitle').textContent = cap(fmtLong(sel));
-  $('savedLbl').style.opacity = 0;
   $('delConfirm').classList.add('hide');
+  $('leaveConfirm').classList.add('hide');
   setScoreUI(d.score);
   // medicatie: actieve + die van deze dag
   const meds = S.meds.filter(m => m.active || (d.meds && d.meds[m.id] !== undefined));
@@ -149,11 +193,20 @@ function renderEditor() {
     const v = d.sym[s.id];
     return '<div class="sym" data-id="' + s.id + '"><div class="top"><span>' + esc(s.name) + '</span></div>' +
       '<div class="seg" role="group" aria-label="' + esc(s.name) + '">' +
-      [1, 2, 3].map(l => '<button type="button" data-l="' + l + '" aria-pressed="' + (v === l) + '">' + LEVELS[l] + '</button>').join('') + '</div></div>';
+      [1, 2, 3, 4, 5].map(l => '<button type="button" data-l="' + l + '" aria-pressed="' + (v === l) + '" aria-label="' + esc(s.name) + ': ' + LEVELS[l] + '">' + face(l) + '<span>' + LEVELS[l] + '</span></button>').join('') + '</div></div>';
   }).join('') : '<p class="muted">Geen symptomen actief. Voeg ze toe via <b>Lijsten</b>.</p>';
   $('note').value = d.note || '';
 }
 // score
+/* smiley per niveau: 1 = breed lachend (groen) ... 5 = erg ongelukkig (rood) */
+const FACE_COL = ['', '#2e9e5b', '#8cbf3f', '#f2c12e', '#f08a24', '#d63c2f'];
+const FACE_MOUTH = ['', 'M11 22q7 7 14 0', 'M12 23q6 4 12 0', 'M12 24h12', 'M12 26q6-4 12 0', 'M11 27q7-7 14 0'];
+function face(l) {
+  return '<svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="16" fill="' + FACE_COL[l] + '"/>' +
+    '<circle cx="12.5" cy="14" r="2.2" fill="#1b1830"/><circle cx="23.5" cy="14" r="2.2" fill="#1b1830"/>' +
+    (l === 5 ? '<path d="M8.5 9.5l6 2M27.5 9.5l-6 2" stroke="#1b1830" stroke-width="2" stroke-linecap="round"/>' : '') +
+    '<path d="' + FACE_MOUTH[l] + '" fill="none" stroke="#1b1830" stroke-width="2.4" stroke-linecap="round"/></svg>';
+}
 function setScore(v) { const d = day(); d.score = v; setScoreUI(v); commit(d); }
 $('scRange').addEventListener('input', e => setScore(+e.target.value));
 $('scMin').addEventListener('click', () => { const s = day().score; setScore(s === null || s === undefined ? 10 : Math.max(0, s - 1)); });
@@ -179,7 +232,7 @@ $('copyPrev').addEventListener('click', () => {
   let k = addDays(sel, -1), found = null;
   for (let i = 0; i < 60 && !found; i++, k = addDays(k, -1)) if (S.days[k] && Object.keys(S.days[k].meds || {}).length) found = k;
   if (!found) { toast('Geen eerdere dag met medicatie gevonden.'); return; }
-  const d = day(); d.meds = Object.assign({}, S.days[found].meds); commit(d); renderEditor();
+  const d = day(); d.meds = Object.assign({}, S.days[found].meds); renderEditor(); commit(d);
   toast('Medicatie overgenomen van ' + fmtShort(found) + '.');
 });
 // symptomen
@@ -196,7 +249,13 @@ $('note').addEventListener('input', e => { const d = day(); d.note = e.target.va
 // dag wissen
 $('delDay').addEventListener('click', () => $('delConfirm').classList.remove('hide'));
 $('delNo').addEventListener('click', () => $('delConfirm').classList.add('hide'));
-$('delYes').addEventListener('click', () => { delete S.days[sel]; save(); renderCal(); renderEditor(); toast('Dag gewist.'); });
+$('delYes').addEventListener('click', () => { delete S.days[sel]; save(); renderCal(); openDay(); toast('Dag gewist.'); });
+// bevestigen
+$('confirmDay').addEventListener('click', confirmDay);
+$('lvSave').addEventListener('click', () => { if (confirmDay()) { const f = afterLeave; afterLeave = null; $('leaveConfirm').classList.add('hide'); if (f) f(); } });
+$('lvDrop').addEventListener('click', () => { const f = afterLeave; afterLeave = null; setDirty(false); $('leaveConfirm').classList.add('hide'); if (f) f(); else openDay(); });
+$('lvStay').addEventListener('click', () => { afterLeave = null; $('leaveConfirm').classList.add('hide'); });
+window.addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
 
 /* ---------- lijsten beheren ---------- */
 const usedMed = id => Object.values(S.days).some(d => d.meds && d.meds[id] !== undefined);
@@ -327,12 +386,12 @@ $('rsNo').addEventListener('click', () => { pending = null; $('rsConfirm').class
 $('rsYes').addEventListener('click', () => {
   if (!pending) return;
   const d = pending; delete d.app; delete d.exported;
-  S = migrate(Object.assign(defaults(), { v: 1 }, d)); save(); pending = null;
+  S = migrate(Object.assign(defaults(), { v: 1 }, d)); save(); pending = null; openDay();
   $('rsConfirm').classList.add('hide'); renderExport(); toast('Back-up teruggezet.');
 });
 
 /* ---------- start ---------- */
-renderCal(); renderEditor();
+renderCal(); openDay();
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
 // testhaak
 window.__gz = { get state() { return S; }, makeXlsx };

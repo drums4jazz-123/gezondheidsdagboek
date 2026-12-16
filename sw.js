@@ -1,5 +1,5 @@
 /* Service worker: app werkt offline. Verhoog VERSIE bij elke update. */
-const VERSIE = 'gz-1.1.0';
+const VERSIE = 'gz-1.3.0';
 const BESTANDEN = ['./', './index.html', './app.js', './xlsx.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSIE).then(c => c.addAll(BESTANDEN)).then(() => self.skipWaiting()));
